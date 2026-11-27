@@ -18,13 +18,26 @@ const LinearGradient degradadoAzul = LinearGradient(
   colors: [Paleta.azulClaro, Paleta.azulMedio, Paleta.azulOscuro],
 );
 
-/// Formatea un monto como pesos: $1,250.50
-String pesos(double valor) {
-  final negativo = valor < 0;
-  final partes = valor.abs().toStringAsFixed(2).split('.');
-  final entero = partes[0].replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (m) => ',',
-  );
-  return '${negativo ? '-' : ''}\$$entero.${partes[1]}';
+/// Formatea centavos como pesos: $1,250.50 (usa solo enteros).
+String pesos(int centavos) {
+  final negativo = centavos < 0;
+  final abs = centavos.abs();
+  final entero = (abs ~/ 100).toString().replaceAllMapped(
+        RegExp(r'\B(?=(\d{3})+(?!\d))'),
+        (m) => ',',
+      );
+  final dec = (abs % 100).toString().padLeft(2, '0');
+  return '${negativo ? '-' : ''}\$$entero.$dec';
+}
+
+/// Fecha corta: 25/11/2026
+String fechaCorta(DateTime f) {
+  String dos(int n) => n.toString().padLeft(2, '0');
+  return '${dos(f.day)}/${dos(f.month)}/${f.year}';
+}
+
+/// Rango de una semana: 23/11 - 29/11/2026
+String rangoSemana(DateTime inicio, DateTime fin) {
+  String dos(int n) => n.toString().padLeft(2, '0');
+  return '${dos(inicio.day)}/${dos(inicio.month)} - ${fechaCorta(fin)}';
 }

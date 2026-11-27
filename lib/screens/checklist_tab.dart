@@ -40,7 +40,7 @@ class ChecklistTab extends StatelessWidget {
         ],
       ),
     );
-    if (guardar == true) estado.agregarElemento(texto.text.trim());
+    if (guardar == true) await estado.agregarElemento(texto.text.trim());
     texto.dispose();
   }
 
@@ -55,6 +55,7 @@ class ChecklistTab extends StatelessWidget {
         return Scaffold(
           backgroundColor: Colors.transparent,
           floatingActionButton: FloatingActionButton.extended(
+            heroTag: null,
             onPressed: () => _agregar(context),
             backgroundColor: Paleta.azulOscuro,
             foregroundColor: Colors.white,
@@ -64,7 +65,8 @@ class ChecklistTab extends StatelessWidget {
           body: total == 0
               ? const EstadoVacio(
                   icono: Icons.checklist_outlined,
-                  texto: 'Tu lista está vacía.\nAgrega lo que no quieres olvidar esta semana.',
+                  texto:
+                      'Tu lista está vacía.\nAgrega lo que no quieres olvidar esta semana.',
                 )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
@@ -80,9 +82,8 @@ class ChecklistTab extends StatelessWidget {
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700)),
                               TextButton(
-                                onPressed: hechos == 0
-                                    ? null
-                                    : estado.reiniciarLista,
+                                onPressed:
+                                    hechos == 0 ? null : estado.reiniciarLista,
                                 child: const Text('Reiniciar'),
                               ),
                             ],
@@ -93,8 +94,8 @@ class ChecklistTab extends StatelessWidget {
                               value: total == 0 ? 0 : hechos / total,
                               minHeight: 10,
                               backgroundColor: Paleta.fondo,
-                              valueColor: const AlwaysStoppedAnimation(
-                                  Paleta.verde),
+                              valueColor:
+                                  const AlwaysStoppedAnimation(Paleta.verde),
                             ),
                           ),
                         ],
@@ -114,9 +115,11 @@ class ChecklistTab extends StatelessWidget {
                               color: Paleta.rojo,
                               borderRadius: BorderRadius.circular(16),
                             ),
-                            child: const Icon(Icons.delete, color: Colors.white),
+                            child:
+                                const Icon(Icons.delete, color: Colors.white),
                           ),
-                          onDismissed: (_) => estado.eliminarElemento(e.id),
+                          // Se borra en Supabase antes de quitar la fila.
+                          confirmDismiss: (_) => estado.eliminarElemento(e.id),
                           child: Tarjeta(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2),

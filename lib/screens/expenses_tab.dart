@@ -5,35 +5,19 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets/comunes.dart';
 
-IconData iconoCategoria(Categoria c) {
-  switch (c) {
-    case Categoria.comida:
-      return Icons.restaurant;
-    case Categoria.transporte:
-      return Icons.directions_bus;
-    case Categoria.renta:
-      return Icons.home_work_outlined;
-    case Categoria.escuela:
-      return Icons.school_outlined;
-    case Categoria.ocio:
-      return Icons.sports_esports_outlined;
-    case Categoria.otro:
-      return Icons.category_outlined;
-  }
+/// Abre el formulario para registrar un gasto.
+Future<void> mostrarFormularioGasto(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => const _FormularioGasto(),
+  );
 }
 
 /// Registro de gastos de la semana.
 class ExpensesTab extends StatelessWidget {
   const ExpensesTab({super.key});
-
-  Future<void> _nuevoGasto(BuildContext context) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => const _FormularioGasto(),
-    );
-  }
 
   String _fecha(DateTime f) {
     String dos(int n) => n.toString().padLeft(2, '0');
@@ -45,29 +29,44 @@ class ExpensesTab extends StatelessWidget {
     return ListenableBuilder(
       listenable: estado,
       builder: (context, _) {
+        final gastos = estado.gastos;
         return Scaffold(
           backgroundColor: Colors.transparent,
           floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _nuevoGasto(context),
+            heroTag: null,
+            onPressed: () => mostrarFormularioGasto(context),
             backgroundColor: Paleta.azulOscuro,
             foregroundColor: Colors.white,
             icon: const Icon(Icons.add),
             label: const Text('Nuevo gasto'),
           ),
-          body: estado.gastos.isEmpty
+          body: gastos.isEmpty
               ? const EstadoVacio(
                   icono: Icons.receipt_long_outlined,
-                  texto: 'Todavía no hay gastos esta semana.\nToca «Nuevo gasto» para anotar el primero.',
+                  texto:
+                      'Todavía no hay gastos esta semana.\nToca «Nuevo gasto» para anotar el primero.',
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                  itemCount: estado.gastos.length,
+                  itemCount: gastos.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, i) {
-                    final g = estado.gastos[i];
+                    final g = gastos[i];
+                    final cat = estado.categoriaPorId(g.categoriaId);
                     return Dismissible(
                       key: ValueKey(g.id),
                       direction: DismissDirection.endToStart,
+                      // Se borra en Supabase antes de quitarlo de la lista;
+                      // si falla, la fila se queda.
+                      confirmDismiss: (_) async {
+                        final ok = await confirmar(
+                          context,
+                          '¿Eliminar este gasto?',
+                          'Se quita «${g.concepto}» de la semana y cambia tu saldo.',
+                          accion: 'Eliminar',
+                        );
+                        return ok && await estado.eliminarGasto(g.id);
+                      },
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.only(right: 20),
@@ -77,19 +76,16 @@ class ExpensesTab extends StatelessWidget {
                         ),
                         child: const Icon(Icons.delete, color: Colors.white),
                       ),
-                      onDismissed: (_) {
-                        estado.eliminarGasto(g.id);
-                        mostrarMensaje(context, 'Gasto eliminado');
-                      },
+                      onDismissed: (_) =>
+                          mostrarMensaje(context, 'Gasto eliminado'),
                       child: Tarjeta(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
                         child: Row(
                           children: [
                             CircleAvatar(
-                              backgroundColor: Paleta.azulClaro.withOpacity(0.4),
-                              child: Icon(iconoCategoria(g.categoria),
-                                  color: Paleta.azulTexto),
+                              backgroundColor: cat.color.withValues(alpha: 0.2),
+                              child: Icon(cat.icono, color: cat.color),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -100,7 +96,7 @@ class ExpensesTab extends StatelessWidget {
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w700)),
                                   Text(
-                                    '${g.categoria.nombre} · ${_fecha(g.fecha)}',
+                                    '${cat.nombre} · ${_fecha(g.fecha)}${g.esHormiga ? ' · hormiga' : ''}',
                                     style: const TextStyle(
                                         color: Colors.black54, fontSize: 12),
                                   ),
@@ -108,7 +104,7 @@ class ExpensesTab extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '-${pesos(g.monto)}',
+                              '-${pesos(g.montoCent)}',
                               style: const TextStyle(
                                   fontWeight: FontWeight.w800,
                                   color: Paleta.rojo),
@@ -136,7 +132,8 @@ class _FormularioGastoState extends State<_FormularioGasto> {
   final _formKey = GlobalKey<FormState>();
   final _concepto = TextEditingController();
   final _monto = TextEditingController();
-  Categoria _categoria = Categoria.comida;
+  late String _categoriaId = estado.categoriasActivas.first.id;
+  bool _hormiga = false;
 
   @override
   void dispose() {
@@ -145,19 +142,30 @@ class _FormularioGastoState extends State<_FormularioGasto> {
     super.dispose();
   }
 
-  void _guardar() {
-    if (!_formKey.currentState!.validate()) return;
-    estado.agregarGasto(
+  bool _guardando = false;
+
+  Future<void> _guardar() async {
+    if (_guardando || !_formKey.currentState!.validate()) return;
+    setState(() => _guardando = true);
+    final ok = await estado.agregarGasto(
       _concepto.text.trim(),
-      parsearMonto(_monto.text)!,
-      _categoria,
+      parsearCentavos(_monto.text)!,
+      _categoriaId,
+      hormiga: _hormiga,
     );
-    Navigator.pop(context);
+    if (!mounted) return;
+    setState(() => _guardando = false);
+    if (ok) {
+      Navigator.pop(context);
+    } else {
+      mostrarMensaje(context, estado.ultimoError ?? 'No se pudo guardar.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final categorias = estado.categoriasActivas;
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         20,
         0,
@@ -176,15 +184,18 @@ class _FormularioGastoState extends State<_FormularioGasto> {
             TextFormField(
               controller: _concepto,
               textCapitalization: TextCapitalization.sentences,
-              decoration: decoracionCampo('Concepto', icono: Icons.edit_outlined)
-                  .copyWith(fillColor: Paleta.fondo),
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Escribe en qué gastaste' : null,
+              decoration:
+                  decoracionCampo('Concepto', icono: Icons.edit_outlined)
+                      .copyWith(fillColor: Paleta.fondo),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'Escribe en qué gastaste'
+                  : null,
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _monto,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: soloMonto,
               decoration: decoracionCampo('Monto',
                       icono: Icons.attach_money, prefijo: '\$ ')
@@ -196,21 +207,29 @@ class _FormularioGastoState extends State<_FormularioGasto> {
               spacing: 8,
               runSpacing: 4,
               children: [
-                for (final c in Categoria.values)
+                for (final c in categorias)
                   ChoiceChip(
                     label: Text(c.nombre),
-                    selected: _categoria == c,
-                    onSelected: (_) => setState(() => _categoria = c),
+                    selected: _categoriaId == c.id,
+                    onSelected: (_) => setState(() => _categoriaId = c.id),
                   ),
               ],
             ),
-            const SizedBox(height: 18),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _hormiga,
+              onChanged: (v) => setState(() => _hormiga = v),
+              title: const Text('Es un gasto hormiga'),
+              subtitle: const Text(
+                  'También cuenta como hormiga si su categoría lo es o si no pasa del umbral que configures.'),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               height: 50,
               child: FilledButton(
-                onPressed: _guardar,
-                child: const Text('Guardar gasto'),
+                onPressed: _guardando ? null : _guardar,
+                child: Text(_guardando ? 'Guardando…' : 'Guardar gasto'),
               ),
             ),
           ],

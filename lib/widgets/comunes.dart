@@ -21,6 +21,39 @@ double? parsearMonto(String? texto) {
   return double.tryParse(texto.trim().replaceAll(',', ''));
 }
 
+/// Convierte el texto de un campo a centavos. Devuelve null si no es válido.
+int? parsearCentavos(String? texto) {
+  final v = parsearMonto(texto);
+  return v == null ? null : (v * 100).round();
+}
+
+/// Pide confirmación antes de una acción que cambia o borra datos.
+Future<bool> confirmar(
+  BuildContext context,
+  String titulo,
+  String texto, {
+  String accion = 'Confirmar',
+}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(titulo),
+      content: Text(texto),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(accion),
+        ),
+      ],
+    ),
+  );
+  return r == true;
+}
+
 /// Validador de montos mayores a cero.
 String? validarMonto(String? texto) {
   final v = parsearMonto(texto);
@@ -34,7 +67,8 @@ final List<TextInputFormatter> soloMonto = [
 ];
 
 /// Estilo de campo de texto usado en toda la app.
-InputDecoration decoracionCampo(String etiqueta, {IconData? icono, String? prefijo}) {
+InputDecoration decoracionCampo(String etiqueta,
+    {IconData? icono, String? prefijo}) {
   return InputDecoration(
     labelText: etiqueta,
     prefixIcon: icono == null ? null : Icon(icono),
@@ -100,7 +134,7 @@ class FondoDegradado extends StatelessWidget {
                   Text(
                     subtitulo!,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.85),
+                      color: Colors.white.withValues(alpha: 0.85),
                       fontSize: 15,
                       height: 1.4,
                     ),
@@ -135,7 +169,8 @@ class BotonBlanco extends StatelessWidget {
           backgroundColor: Colors.white,
           foregroundColor: Paleta.azulTexto,
           elevation: 4,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
         child: Text(
           texto,
@@ -148,28 +183,58 @@ class BotonBlanco extends StatelessWidget {
 
 /// Tarjeta blanca con sombra suave para las pantallas internas.
 class Tarjeta extends StatelessWidget {
-  const Tarjeta({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
+  const Tarjeta(
+      {super.key,
+      required this.child,
+      this.padding = const EdgeInsets.all(16)});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
+    // El fondo blanco lo pinta un Material (no el Container) para que los
+    // ListTile de adentro dibujen bien su efecto al tocarlos.
     return Container(
       width: double.infinity,
-      padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.06),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: child,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+/// Envuelve una pestaña (sin barra propia) para abrirla como pantalla.
+class PantallaConTitulo extends StatelessWidget {
+  const PantallaConTitulo(
+      {super.key, required this.titulo, required this.child});
+
+  final String titulo;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title:
+            Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800)),
+        backgroundColor: Paleta.azulOscuro,
+        foregroundColor: Colors.white,
+      ),
+      body: child,
     );
   }
 }
@@ -194,7 +259,8 @@ class EstadoVacio extends StatelessWidget {
             Text(
               texto,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.black54, fontSize: 15, height: 1.4),
+              style: const TextStyle(
+                  color: Colors.black54, fontSize: 15, height: 1.4),
             ),
           ],
         ),
